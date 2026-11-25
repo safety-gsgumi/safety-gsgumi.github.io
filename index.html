@@ -21,6 +21,8 @@ window.SITE = {
 
   // 부서 목록 (신고·조치부서 지정·관리자 계정 신청에 공통 사용) — '안전팀'은 반드시 포함
   departments: ['안전팀', '환경팀', '설비팀', '공무팀', '고객지원팀', '운영지원팀', '발전효율팀'],
+  // 관리자 계정 신청 화면에만 추가로 보이는 부서 (조치부서·신고자 부서 목록에는 안 나옴)
+  adminExtraDepts: ['임원'],
 
   // 메인화면 하단 안전팀 연락처
   safetyPhone: '054-712-0374',   // 화면 표시용
@@ -1413,7 +1415,8 @@ document.addEventListener('DOMContentLoaded', function(){
   document.querySelectorAll('.site-company').forEach(function(el){ el.dataset.value = S.companyName; el.textContent = S.companyName; });
   document.querySelectorAll('.site-company-opt').forEach(function(el){ el.value = S.companyName; el.textContent = S.companyName; });
   document.querySelectorAll('select[data-site-dept]').forEach(function(sel){
-    (S.departments||[]).forEach(function(d){ var o=document.createElement('option'); o.textContent=d; o.value=d; sel.appendChild(o); });
+    var list=(S.departments||[]).concat(sel.hasAttribute('data-admin-extra')?(S.adminExtraDepts||[]):[]);
+    list.forEach(function(d){ var o=document.createElement('option'); o.textContent=d; o.value=d; sel.appendChild(o); });
   });
   var fac = document.getElementById('site-facilities');
   if (fac) fac.innerHTML = (S.facilities||[]).map(function(f){
@@ -2036,7 +2039,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <div class="form-group">
         <label class="form-label">부서</label>
         <div class="select-wrap">
-          <select class="form-select" id="req-dept" data-site-dept="1">
+          <select class="form-select" id="req-dept" data-site-dept="1" data-admin-extra="1">
             <option value="">부서를 선택하세요</option>
           </select>
         </div>
