@@ -21,8 +21,8 @@ window.SITE = {
 
   // 부서 목록 (신고·조치부서 지정·관리자 계정 신청에 공통 사용) — '안전팀'은 반드시 포함
   departments: ['안전팀', '환경팀', '설비팀', '공무팀', '고객지원팀', '운영지원팀', '발전효율팀'],
-  // 관리자 계정 신청 화면에만 추가로 보이는 부서 (조치부서·신고자 부서 목록에는 안 나옴)
-  adminExtraDepts: ['임원'],
+  // 임원 부서 — 신고자 소속 부서·관리자 계정 신청 목록에만 추가로 보임 (조치부서·담당부서 목록과 AI 예상에는 안 나옴)
+  adminExtraDepts: ['경영지원부문(임원)', '발전부문(임원)'],
 
   // 메인화면 하단 안전팀 연락처
   safetyPhone: '054-712-0374',   // 화면 표시용
@@ -1677,7 +1677,7 @@ document.addEventListener('DOMContentLoaded', function(){
     <div class="form-group" id="nearmiss-dept-group">
       <label class="form-label">부서 <span style="color:var(--red)">*</span></label>
       <div class="select-wrap">
-        <select class="form-select" id="nearmiss-dept" data-site-dept="1">
+        <select class="form-select" id="nearmiss-dept" data-site-dept="1" data-admin-extra="1">
           <option value="">부서를 선택하세요</option>
         </select>
       </div>
@@ -2039,10 +2039,11 @@ document.addEventListener('DOMContentLoaded', function(){
       <div class="form-group">
         <label class="form-label">부서</label>
         <div class="select-wrap">
-          <select class="form-select" id="req-dept" data-site-dept="1" data-admin-extra="1">
+          <select class="form-select" id="req-dept" data-site-dept="1" data-admin-extra="1" onchange="document.getElementById('req-safety-hint').style.display=this.value==='안전팀'?'block':'none'">
             <option value="">부서를 선택하세요</option>
           </select>
         </div>
+        <div id="req-safety-hint" class="nm-form-hint" style="display:none;color:var(--navy);font-weight:700;">안전팀은 승인되면 관리자 계정 승인·신고 검토·삭제 권한이 자동으로 함께 부여됩니다.</div>
       </div>
       <div class="form-group">
         <label class="form-label">전화번호</label>
@@ -2369,7 +2370,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="form-group" id="edit-dept-group">
           <label class="form-label">부서</label>
           <div class="select-wrap">
-            <select class="form-select" id="edit-dept" data-site-dept="1">
+            <select class="form-select" id="edit-dept" data-site-dept="1" data-admin-extra="1">
               <option value="">선택</option>
             </select>
           </div>
@@ -2667,7 +2668,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <div class="form-group" id="basic-edit-dept-group">
         <label class="form-label">부서</label>
         <div class="select-wrap">
-          <select class="form-select" id="basic-edit-dept" data-site-dept="1">
+          <select class="form-select" id="basic-edit-dept" data-site-dept="1" data-admin-extra="1">
             <option value="">선택</option>
           </select>
         </div>
@@ -5018,16 +5019,20 @@ async function exportNearmissExcel(){
 
 
 
+let __reportUnsubs = [];
 function listenReports(){
   if(!window.__db)return;
-  window.__db.collection('stopReports').orderBy('timestamp','desc').onSnapshot(snap=>{stopReports=snap.docs.map((d,i)=>Object.assign({id:snap.docs.length-i,docId:d.id},d.data()));});
-  window.__db.collection('nearmissReports').orderBy('timestamp','desc').onSnapshot(snap=>{nearmissReports=snap.docs.map((d,i)=>Object.assign({id:snap.docs.length-i,docId:d.id},d.data()));});
+  // 중복 구독 방지: 이전 구독을 끊고 다시 연결 (로그인 상태가 바뀌면 권한에 맞게 새로 받음)
+  __reportUnsubs.forEach(function(u){ try{ u(); }catch(e){} });
+  __reportUnsubs = [];
+  __reportUnsubs.push(window.__db.collection('stopReports').orderBy('timestamp','desc').onSnapshot(snap=>{stopReports=snap.docs.map((d,i)=>Object.assign({id:snap.docs.length-i,docId:d.id},d.data()));}));
+  __reportUnsubs.push(window.__db.collection('nearmissReports').orderBy('timestamp','desc').onSnapshot(snap=>{nearmissReports=snap.docs.map((d,i)=>Object.assign({id:snap.docs.length-i,docId:d.id},d.data()));}));
   // 계정 신청 목록은 안전팀만 조회 가능 (그 외 계정은 권한 오류를 무시)
-  window.__db.collection('adminRequests').orderBy('timestamp','desc').onSnapshot(snap=>{
+  __reportUnsubs.push(window.__db.collection('adminRequests').orderBy('timestamp','desc').onSnapshot(snap=>{
     adminRequests=snap.docs.map(d=>Object.assign({docId:d.id},d.data()));
     renderAdminRequests();
     updateAdminRequestBadge();
-  },()=>{ adminRequests=[]; updateAdminRequestBadge(); });
+  },()=>{ adminRequests=[]; updateAdminRequestBadge(); }));
 }
 
 // ── 관리자 계정 신청 ──
@@ -5084,6 +5089,7 @@ function submitAdminRequest() {
     ['req-name','req-dept','req-phone','req-email','req-pw','req-pw2'].forEach(id=>{
       const el = document.getElementById(id); if(el) el.value='';
     });
+    const sh = document.getElementById('req-safety-hint'); if (sh) sh.style.display='none';
     showToast('✅ 신청이 접수되었습니다. 승인을 기다려 주세요');
   }).catch(function(e){
     if (e && e.code === 'already-admin') { showErr('이미 등록된 관리자 계정입니다'); }
@@ -5115,7 +5121,7 @@ function updateAdminRequestBadge() {
 
 function handleAdminBtnClick() {
   const badge = document.getElementById('admin-pending-badge');
-  if (badge && badge.style.display === 'block') {
+  if ((badge && badge.style.display === 'block') || (currentRole === '관리자' && currentUserRole === '안전팀')) {
     goPage('page-adminrequests');
   } else {
     openLoginModal();
@@ -5143,6 +5149,7 @@ function renderAdminRequests() {
           <div style="font-size:12px;font-weight:700;color:${statusColor};">${r.status}</div>
         </div>
         <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${r.email} · ${r.phone}</div>
+        ${r.dept==='안전팀' ? `<div style="font-size:12px;color:var(--navy);font-weight:700;margin-top:4px;">${r.status==='승인'?'안전팀 권한 부여됨 (계정 승인·검토·삭제)':'승인하면 안전팀 권한(계정 승인·검토·삭제)이 자동으로 함께 부여됩니다'}</div>` : ''}
         ${actions}
       </div>`;
   }).join('');
@@ -5156,7 +5163,7 @@ function approveAdminRequest(docId) {
   }).then(function(){
     return window.__db.collection('adminRequests').doc(docId).update({ status: '승인' });
   }).then(function(){
-    showToast('✅ 승인되었습니다');
+    showToast(req.dept === '안전팀' ? '✅ 승인되었습니다 — 안전팀 권한(계정 승인 포함)이 부여되었습니다' : '✅ 승인되었습니다');
   }).catch(function(e){
     console.error(e);
     showToast('⚠ 승인 처리 중 오류가 발생했습니다', 'var(--red-border)');
@@ -5189,8 +5196,8 @@ try {
   window.__auth    = firebase.auth();
   window.__storage = firebase.storage();
 
-  // 앱 시작 시 항상 로그아웃
-  window.__auth.signOut().catch(function(){});
+  // 로그인 유지: 한 번 로그인하면 앱을 닫았다 열어도 로그인 상태 유지 (로그아웃은 [근로자] 버튼)
+  window.__auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
 
   window.__auth.onAuthStateChanged(function(user){
     if(user){
@@ -5198,6 +5205,7 @@ try {
       document.querySelectorAll('.role-btn').forEach(function(b){b.classList.remove('active');});
       document.getElementById('role-admin-btn').classList.add('active');
       currentRole = '관리자';
+      listenReports();
       window.__db.collection('admins').doc(user.email).get()
         .then(function(doc){
           if(doc.exists){
